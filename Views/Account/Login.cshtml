@@ -1,0 +1,18 @@
+@model LoginInput
+@{ViewData["Title"]="Вхід";}
+<section class="panel account-card">
+    <h1>Вхід до StreetLighting</h1>
+    <form asp-controller="Account" asp-action="Login" method="post" class="fields">
+        <input asp-for="ReturnUrl" type="hidden"/>
+        <div asp-validation-summary="ModelOnly" role="alert"></div>
+        <label>Ім’я користувача
+            <input asp-for="Username" autocomplete="username" required maxlength="64" autofocus/>
+            <span asp-validation-for="Username"></span>
+        </label>
+        <label>Пароль
+            <input asp-for="Password" autocomplete="current-password" required maxlength="128"/>
+            <span asp-validation-for="Password"></span>
+        </label>
+        <button type="submit">Увійти</button>
+    </form>
+</section>

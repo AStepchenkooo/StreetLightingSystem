@@ -1,0 +1,33 @@
+@model AnalyticsPage
+@{
+    bool heat=(string?)ViewContext.RouteData.Values["action"]=="Heatmap";
+    string Label(string? kind)=>kind switch {"LIGHT"=>"Світильники","SENSOR"=>"Усі датчики","LUX"=>"Датчики освітленості","MOTION"=>"Датчики руху",_=>"Усі пристрої"};
+    string Mode(string value)=>value switch {"energy"=>"Енергоспоживання","state"=>"Стан роботи",_=>"Фактична яскравість"};
+    string Sort(string value)=>value switch {"available"=>"За доступністю","observed"=>"За спостереженням","faults"=>"За новими аваріями",_=>"За часом без зареєстрованих несправностей"};
+    string Scope=Model.SessionId.HasValue?("#"+Model.SessionId+" "+Model.Sessions.FirstOrDefault(x=>x.SessionId==Model.SessionId)?.Name+
+        (Model.Sessions.Any(x=>x.SessionId==Model.SessionId&&x.IsLegacy)?" (попередня модель)":"")):"Безперервні сеанси";
+}
+<div class="report-context">
+    <p>Віртуальний період @Model.From.ToString("dd.MM.yyyy HH:mm") — @Model.Until.ToString("dd.MM.yyyy HH:mm") (кінець виключено)</p>
+    <p>Вулиця — @(Model.Streets.FirstOrDefault(x=>x.StreetId==Model.StreetId)?.Name??"Усі") · @(heat?Scope+" · "+Mode(Model.Mode)+" · "+Model.Minutes+" хв":Label(Model.Kind)+" · "+(Model.Models.FirstOrDefault(x=>x.ModelId==Model.ModelId)?.ModelName??"Усі моделі")+" · "+Sort(Model.Sort))</p>
+    <p>Сформовано @DateTime.UtcNow.ToString("dd.MM.yyyy HH:mm") UTC</p>
+</div>
+<form class="panel fields no-print" method="get">
+    <label>Від<input name="from" type="datetime-local" required value="@Model.From.ToString("yyyy-MM-ddTHH:mm")"/></label>
+    <label>До<input name="until" type="datetime-local" required value="@Model.Until.ToString("yyyy-MM-ddTHH:mm")"/></label>
+    <label>Вулиця<select name="streetId"><option value="">Усі</option>@foreach(var s in Model.Streets){<option value="@s.StreetId" selected="@(s.StreetId==Model.StreetId)">@s.Name</option>}</select></label>
+    @if(heat)
+    {
+        <label>Сеанс<select name="sessionId"><option value="">Безперервні сеанси</option>@foreach(var s in Model.Sessions){<option value="@s.SessionId" selected="@(s.SessionId==Model.SessionId)">#@s.SessionId @s.Name @(s.IsLegacy?"(історичний)":"")</option>}</select></label>
+        <label>Інтервал, хв<select name="minutes">@foreach(var n in new[]{5,15,30,60,120,240,720,1440}){<option value="@n" selected="@(n==Model.Minutes)">@n</option>}</select></label>
+        <label>Показник<select name="mode">@foreach(var mode in new[]{"brightness","energy","state"}){<option value="@mode" selected="@(mode==Model.Mode)">@Mode(mode)</option>}</select></label>
+    }
+    else
+    {
+        <label>Пристрій<select name="kind"><option value="">Усі</option>@foreach(var kind in new[]{"LIGHT","SENSOR","LUX","MOTION"}){<option value="@kind" selected="@(kind==Model.Kind)">@Label(kind)</option>}</select></label>
+        <label>Модель світильника<select name="modelId"><option value="">Усі</option>@foreach(var m in Model.Models){<option value="@m.ModelId" selected="@(m.ModelId==Model.ModelId)">@m.ModelName</option>}</select></label>
+        <label>Порядок<select name="sort">@foreach(var s in new[]{"healthy","available","observed","faults"}){<option value="@s" selected="@(s==Model.Sort)">@Sort(s)</option>}</select></label>
+    }
+    <button>Застосувати</button><button type="button" class="secondary" onclick="window.print()">Друк / PDF</button>
+</form>
+@if(Model.Error is not null){<p class="notice bad">@Model.Error</p>}

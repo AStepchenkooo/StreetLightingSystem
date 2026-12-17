@@ -1,0 +1,57 @@
+# .NET build output
+[Bb]in/
+[Oo]bj/
+[Pp]ublish/
+artifacts/
+TestResults/
+*.nupkg
+*.snupkg
+
+# IDE / local development
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.rsuser
+*.DotSettings.user
+
+# Local configuration and credentials
+# appsettings.json is tracked with a generic, non-secret connection string.
+appsettings.*.json
+.env
+.env.*
+secrets.json
+*.pfx
+*.p12
+*.pem
+*.key
+
+# Database files, backups, logs and generated reports
+*.bak
+*.mdf
+*.ldf
+*.ndf
+*.dacpac
+*.bacpac
+*.log
+logs/
+*.zip
+*.7z
+*.rar
+
+# Internal working documentation and automation artifacts
+AGENTS.md
+PROJECT_CONTEXT.md
+TEST_REPORT*.md
+.codex/
+.artifact-renders/
+screenshots/
+evidence/
+
+# Operating system files
+Thumbs.db
+Desktop.ini
+.DS_Store

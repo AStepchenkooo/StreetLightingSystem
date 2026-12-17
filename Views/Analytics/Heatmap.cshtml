@@ -1,0 +1,50 @@
+@model AnalyticsPage
+@{
+    ViewData["Title"]="Теплова карта освітлення";
+    var columns=Model.Heat.Select(x=>x.Start).Distinct().OrderBy(x=>x).Chunk(8);
+    var peak=Model.Heat.MaxBy(x=>x.Energy)?.Energy??0;
+    string Label(HeatCell x)=>Model.Mode switch {
+        "state"=>x.State switch {"normal"=>"Ш","fallback"=>"Р","fault"=>"А","unknown"=>"? ",_=>"—"},
+        "energy"=>x.Energy is >0 and <0.000001m?"<0.000001":x.Energy?.ToString("0.######")??"—",
+        _=>x.Brightness.HasValue?x.Brightness.Value.ToString("0.##")+"%":"—"};
+    int Level(HeatCell x)=>Model.Mode=="energy"?(peak>0?(int)Math.Ceiling((x.Energy??0)*5/peak):0):(int)Math.Ceiling((x.Brightness??0)/20);
+    string Tone(HeatCell x)=>Model.Mode=="state"?x.State:
+        (Model.Mode=="energy"?x.Energy.HasValue:x.Brightness.HasValue)?"level-"+Level(x):"missing";
+}
+<h1>Теплова карта освітлення</h1>
+<partial name="_AnalyticsFilters" model="Model"/>
+@if(Model.Error is null)
+{
+    @if(Model.Mode=="state")
+    {
+        <p class="legend"><span class="normal">Ш · штатно</span><span class="fallback">Р · резерв</span><span class="fault">А · аварія</span>
+            <span class="unknown">? · режим невідомий</span><span class="missing">— · немає спостережень</span></p>
+        <p class="muted">Колір визначає стан із найбільшою тривалістю. За рівності перемагає аварія, далі резерв, штатний стан, невідомий режим і відсутність спостережень.</p>
+    }
+    else
+    {
+        <p class="legend"><span class="missing">— · немає виміру</span><span class="level-0">0</span><span class="level-1">Низьке</span><span class="level-3">Середнє</span>
+            <span class="level-5">@(Model.Mode=="energy"?peak.ToString("0.######")+" кВт·год":"100%")</span></p>
+        <p class="muted">@(Model.Mode=="energy"?"Споживання за інтервалом, кВт·год. Шкала відносна до максимуму вибірки.":"Яскравість зважено за часом доступного відгуку світильника.")</p>
+    }
+    @foreach(var band in columns)
+    {
+        var byDevice=Model.Heat.Where(x=>band.Contains(x.Start)).GroupBy(x=>new{x.Inventory,x.Street});
+        <section class="panel heat-band"><h2>@band[0].ToString("dd.MM.yyyy HH:mm") — @Model.Heat.First(x=>x.Start==band[^1]).End.ToString("dd.MM HH:mm")</h2>
+        <div class="table-wrap"><table class="heat-table">
+            <thead><tr><th scope="col">Світильник</th>@foreach(var start in band){<th scope="col">@start.ToString("dd.MM")<br/>@start.ToString("HH:mm")</th>}</tr></thead>
+            <tbody>@foreach(var row in byDevice){<tr><th scope="row">@row.Key.Inventory<br/><small>@row.Key.Street</small></th>
+                @foreach(var cell in row){<td class="heat-value @Tone(cell)"><button class="heat-button no-print" type="button" data-summary="@cell.Summary" title="@cell.Summary">@Label(cell)</button><span class="print-only">@Label(cell)</span></td>}</tr>}</tbody>
+        </table></div></section>
+    }
+    @if(Model.Heat.Count==0){<p class="empty">Немає світильників за вибраними умовами.</p>}
+}
+<dialog id="heat-details"><h2>Інтервал світильника</h2><p id="heat-summary"></p><form method="dialog"><button>Закрити</button></form></dialog>
+@section Scripts {
+<script>
+document.querySelectorAll('.heat-button').forEach(button=>button.onclick=()=>{
+    document.getElementById('heat-summary').textContent=button.dataset.summary;
+    document.getElementById('heat-details').showModal();
+});
+</script>
+}

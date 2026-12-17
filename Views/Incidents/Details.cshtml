@@ -1,0 +1,71 @@
+@model IncidentDetails
+@{
+    ViewData["Title"]="Аварійний звіт";
+    string state=Model.IsLegacy
+        ?(Model.IsResolved?"Історична, усунення зафіксовано":"Історична, усунення не зафіксовано")
+        :Model.IsResolved?(Model.ResolvedSessionId.HasValue?"Усунено з підтвердженням діагностики":"Усунено вручну поза симуляцією")
+        :Model.RepairRequestedAtUtc.HasValue?"Запит збережено, очікується підтвердження":"Активна";
+    var (effect,action)=Model.IncidentCode switch
+    {
+        "CONNECTION_LOST" when Model.SensorId.HasValue=>("Показник датчика відсутній. Керування може застосувати резерв.","Відновіть доступність віртуального датчика."),
+        "CONNECTION_LOST"=>("Фактична яскравість і споживання невідомі.","Відновіть зворотний зв’язок світильника."),
+        "INVALID_READING"=>("Показник відкинуто. Керування може застосувати резерв.","Відновіть коректні показники датчика."),
+        "HARDWARE_FAILURE"=>("Світильник не забезпечив задану яскравість.","Усуньте імітацію апаратної несправності."),
+        "STATE_MISMATCH"=>("Фактична яскравість відрізнялася від команди.","Відновіть відповідність команди і відгуку."),
+        _=>("Наслідки наведено в описі події.","Перевірте дані відповідного пристрою.")
+    };
+    string Brightness(byte? value)=>value.HasValue?$"{value}%":"Невідомо";
+    string Mode(byte? value)=>value switch {0=>"Штатний",1=>"Резерв освітленості",2=>"Резерв руху",3=>"Обидва резерви",_=>"Невідомо"};
+}
+<h1>Аварійний звіт №@Model.IncidentId</h1>
+<p class="print-only">Сформовано @DateTime.UtcNow.ToString("dd.MM.yyyy HH:mm") UTC · Період події @Model.DetectedAt.ToString("dd.MM.yyyy HH:mm:ss") — @(Model.ResolvedAt?.ToString("dd.MM.yyyy HH:mm:ss")??"усунення не зафіксовано")</p>
+<button class="secondary no-print" type="button" onclick="window.print()">Друк / PDF</button>
+<div class="panel">
+    <h2>@Model.IncidentTypeName</h2>
+    <dl>
+        <dt>Пристрій</dt><dd>@Model.InventoryNumber · @(Model.SensorTypeName??"Світильник") @Model.SerialNumber</dd>
+        <dt>Вулиця</dt><dd>@Model.StreetName</dd>
+        <dt>Початковий сеанс</dt><dd>#@Model.SessionId · @Model.OriginSessionName</dd>
+        <dt>Виявлено за віртуальним часом</dt><dd>@Model.DetectedAt.ToString("dd.MM.yyyy HH:mm:ss")</dd>
+        <dt>Опис</dt><dd>@Model.Description</dd>
+        <dt>Наслідки</dt><dd>@effect</dd>
+        <dt>Рекомендована дія</dt><dd>@action</dd>
+        @if(Model.SensorId.HasValue)
+        {
+            <dt>Показник датчика на момент виявлення</dt>
+            <dd>@(Model.DetectedSensorValue?.ToString()??"Невідомо") @(Model.DetectedSensorValueValid==false?"· невалідний":"")</dd>
+            <dt>Режим керування світильником на цьому кроці</dt><dd>@Mode(Model.DetectedControlMode)</dd>
+        }
+        else
+        {
+            <dt>Яскравість на момент виявлення</dt><dd>Задано @Brightness(Model.DetectedTargetBrightness) · фактично @Brightness(Model.DetectedActualBrightness)</dd>
+        }
+        <dt>Стан</dt><dd>@state</dd>
+        @if(Model.RepairRequestedAtUtc.HasValue)
+        {
+            <dt>Запит оператора, UTC</dt><dd>@Model.RepairRequestedAtUtc.Value.ToString("dd.MM.yyyy HH:mm:ss")</dd>
+        }
+        @if(Model.ResolvedAt.HasValue)
+        {
+            <dt>Усунено за віртуальним часом</dt><dd>@Model.ResolvedAt.Value.ToString("dd.MM.yyyy HH:mm:ss")</dd>
+            <dt>Підтвердження або ручне усунення, UTC</dt><dd>@(Model.ResolvedAtUtc?.ToString("dd.MM.yyyy HH:mm:ss")??"Невідомо")</dd>
+            @if(Model.ResolvedSessionId.HasValue){<dt>Сеанс підтвердження</dt><dd>#@Model.ResolvedSessionId</dd>}
+        }
+        @if(Model.ResolutionComment is not null){<dt>Коментар оператора</dt><dd>@Model.ResolutionComment</dd>}
+    </dl>
+    @if(!Model.IsLegacy && !Model.IsResolved && User.IsInRole(UserRoles.Operator))
+    {
+        <form asp-action="Repair" asp-route-id="@Model.IncidentId" method="post" class="fields">
+            <label>Коментар до усунення<input name="comment" maxlength="500" /></label>
+            <button>Усунути несправність</button>
+        </form>
+        <p class="muted no-print">Під час симуляції система очікує придатного виміру. Поза симуляцією усунення фіксується одразу.</p>
+        @if(Model.IncidentCode=="STATE_MISMATCH")
+        {
+            <p class="muted no-print">@(Model.DetectedTargetBrightness==0 && Model.DetectedActualBrightness>0
+                ?"Для підтвердження потрібен відгук 0% за команди 0% без відкритої апаратної несправності."
+                :"Для підтвердження потрібен відгук, що відповідає додатній команді.")</p>
+        }
+    }
+    <a class="btn secondary no-print" asp-action="Index">До журналу</a>
+</div>

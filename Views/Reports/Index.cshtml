@@ -1,0 +1,76 @@
+@model ReportPage
+@{ViewData["Title"]="Звіти";}
+<h1>Звіти та енергоспоживання</h1><p class="muted">Автоматичні добові звіти та статистика на основі даних SQL Server. Енергія розрахункова.</p>
+@if(Model.PeriodValid)
+{
+<div class="report-context print-only">
+<p>Сформовано @DateTime.UtcNow.ToString("dd.MM.yyyy HH:mm") UTC · Період @(Model.From?.ToString("dd.MM.yyyy")??"від початку") — @(Model.To?.ToString("dd.MM.yyyy")??"до кінця вибірки")</p>
+<p>Сеанс — @(Model.Sessions.FirstOrDefault(x=>x.SessionId==Model.SessionId)?.Name??"Усі") · Вулиця — @(Model.Streets.FirstOrDefault(x=>x.StreetId==Model.StreetId)?.Name??"Усі") · Світильник — @(Model.Lights.FirstOrDefault(x=>x.StreetlightId==Model.LightId)?.InventoryNumber??"Усі") · Профіль — @(Model.Profiles.FirstOrDefault(x=>x.ProfileId==Model.ProfileId)?.Name??"Усі") · Модель — @(Model.Models.FirstOrDefault(x=>x.ModelId==Model.ModelId)?.ModelName??"Усі")</p>
+</div>
+}
+<form method="get" class="panel fields no-print"><label>Сеанс<select name="sessionId"><option value="">Усі сеанси</option>@foreach(var s in Model.Sessions){<option value="@s.SessionId" selected="@(s.SessionId==Model.SessionId)">#@s.SessionId — @s.Name @(s.IsLegacy?"(попередня модель)":"")</option>}</select></label><label>З (включно)<input name="from" type="date" value="@(Model.From?.ToString("yyyy-MM-dd"))"/></label><label>До (включно)<input name="to" type="date" value="@(Model.To?.ToString("yyyy-MM-dd"))"/></label><label>Вулиця<select name="streetId"><option value="">Усі</option>@foreach(var s in Model.Streets){<option value="@s.StreetId" selected="@(s.StreetId==Model.StreetId)">@s.Name</option>}</select></label><label>Світильник<select name="lightId"><option value="">Усі</option>@foreach(var s in Model.Lights){<option value="@s.StreetlightId" selected="@(s.StreetlightId==Model.LightId)">@s.InventoryNumber</option>}</select></label><label>Профіль<select name="profileId"><option value="">Усі</option>@foreach(var s in Model.Profiles){<option value="@s.ProfileId" selected="@(s.ProfileId==Model.ProfileId)">@s.Name</option>}</select></label><label>Модель<select name="modelId"><option value="">Усі</option>@foreach(var s in Model.Models){<option value="@s.ModelId" selected="@(s.ModelId==Model.ModelId)">@s.ModelName</option>}</select></label><button>Сформувати</button><a class="btn secondary" asp-action="Index">Скинути</a>@if(Model.PeriodValid){<button type="button" class="secondary" onclick="window.print()">Друк / PDF</button>}</form>
+@if(ViewData["PeriodError"] is string periodError)
+{
+    <p class="notice bad" role="alert">@periodError</p>
+}
+@functions {
+    private string Energy(decimal? value)=>value?.ToString("F4")??"—";
+    private string Percent(decimal? value)=>value.HasValue?value.Value.ToString("F2")+"%":"—";
+}
+@if(Model.Stats is not null)
+{
+    var scope=Model.Sessions.FirstOrDefault(s=>s.SessionId==Model.SessionId);
+    <div class="panel">
+        <h2>Статистика за запитом</h2>
+        <p class="muted">@(scope is null?"Безперервні сеанси":$"Сеанс #{scope.SessionId}"+(scope.IsLegacy?" · попередня модель":"")) · @(Model.From?.ToString("dd.MM.yyyy")) — @(Model.To?.ToString("dd.MM.yyyy"))</p>
+        <div class="table-wrap"><table>
+            <thead><tr><th>Вулиця</th><th>Відома енергія, кВт·год</th><th>Адаптивна / базова на спільній вибірці</th><th>Економія</th><th>Сер. яскравість</th><th>Доступність / штатність</th><th>Резерв / недоступність, пристрій·с</th></tr></thead>
+            <tbody>@foreach(var r in Model.Stats)
+            {
+                <tr><td>@r.StreetName</td><td>@Energy(r.TotalEnergyKWh)</td><td>@Energy(r.ComparableEnergyKWh) / @Energy(r.BaselineEnergyKWh)</td>
+                    <td>@Percent(r.SavingsPercent)</td><td>@Percent(r.AverageBrightness)</td>
+                    <td>@Percent(r.TelemetryCoveragePercent) / @Percent(r.NormalCoveragePercent)</td>
+                    <td>@(r.FallbackDurationSeconds?.ToString()??"—") / @(r.ExpectedTelemetrySeconds-r.ReceivedTelemetrySeconds)</td></tr>
+            }</tbody>
+        </table></div>
+        @if(Model.Stats.Count==0){<p class="empty">Немає даних за період.</p>}
+        else
+        {
+            var max=Math.Max(0.000001m,Model.Stats.Max(x=>Math.Max(x.ComparableEnergyKWh??0,x.BaselineEnergyKWh??0)));
+            <h3 style="margin-top:22px">Порівняння енергії на спільній вибірці, кВт·год</h3>
+            @foreach(var r in Model.Stats.Where(x=>x.ComparableEnergyKWh.HasValue && x.BaselineEnergyKWh.HasValue))
+            {
+                <div class="chart-row"><span>@r.StreetName — адаптивне</span><div class="chart-track"><div class="chart-fill" style="width:@((r.ComparableEnergyKWh!.Value/max*100).ToString("F2",System.Globalization.CultureInfo.InvariantCulture))%"></div></div><small>@Energy(r.ComparableEnergyKWh)</small></div>
+                <div class="chart-row"><span>Базове</span><div class="chart-track"><div class="chart-fill baseline" style="width:@((r.BaselineEnergyKWh!.Value/max*100).ToString("F2",System.Globalization.CultureInfo.InvariantCulture))%"></div></div><small>@Energy(r.BaselineEnergyKWh)</small></div>
+            }
+        }
+    </div>
+}
+@if(Model.PeriodValid)
+{
+<div class="panel">
+    <h2>Автоматичні добові звіти</h2>
+    <p class="muted">Добові звіти використовують вибраний сеанс і період. Дані в кожному звіті охоплюють учасників сеансу та їхні датчики. Без вибору сеансу статистика за датами охоплює лише безперервні сеанси. Пропуски між сеансами виключені.</p>
+    <div class="table-wrap"><table>
+        <thead><tr><th>Сеанс / період</th><th>Відома енергія, кВт·год</th><th>Адаптивна / базова</th><th>Економія</th><th>Аварії: нові / усунені / відкриті</th><th>Несправні світильники / датчики</th><th>Доступність / штатність</th><th>Резерв / недоступність світильників, пристрій·с</th><th>Датчики: валідні / отримані / очікувані</th></tr></thead>
+        <tbody>@foreach(var r in Model.Reports)
+        {
+            <tr>
+                <td>#@r.SessionId · @r.SessionName<br/><small>@r.ReportDate.ToString("dd.MM.yyyy") · @(r.IsPartialDay?"Часткова: "+r.PeriodStart.ToString("HH:mm")+"–24:00":"Повна доба")</small>
+                    @if(r.IsLegacy){<br/><span class="tag">Попередня модель</span>}</td>
+                <td>@(r.ReceivedTelemetryCount>0?Energy(r.TotalEnergyKWh):"—")</td>
+                <td>@Energy(r.ComparableEnergyKWh) / @(r.IsLegacy?"—":Energy(r.BaselineEnergyKWh))</td>
+                <td>@Percent(r.SavingsPercent)</td>
+                <td>@r.IncidentCount / @(r.ResolvedIncidentCount?.ToString()??"—") / @(r.UnresolvedIncidentCount?.ToString()??"—")</td>
+                <td>@(r.FaultyStreetlightCount?.ToString()??"—") / @(r.FaultySensorCount?.ToString()??"—")</td>
+                <td>@Percent(r.TelemetryCoveragePercent) / @Percent(r.NormalCoveragePercent)<br/><small>@r.ReceivedTelemetryCount / @r.ExpectedTelemetryCount кроків</small></td>
+                <td>@(r.FallbackDurationSeconds?.ToString()??"—") / @r.UnavailableDurationSeconds</td>
+                <td>@(r.ValidSensorReadingCount?.ToString()??"—") / @(r.ReceivedSensorReadingCount?.ToString()??"—") / @(r.ExpectedSensorReadingCount?.ToString()??"—")</td>
+            </tr>
+        }</tbody>
+    </table></div>
+    @if(Model.Reports.Count==0){<p class="empty">За вибраними умовами добових звітів немає.</p>}
+</div>
+
+
+}

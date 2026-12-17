@@ -1,0 +1,79 @@
+@model List<SimulationSession>
+@{ViewData["Title"]="Моніторинг";}
+<h1>Моніторинг освітлення</h1>
+<div class="toolbar">
+    <label>Виміри<select id="session"><option value="">Поточні / останні виміри</option>@foreach(var s in Model){<option value="@s.SessionId">#@s.SessionId — @s.Name @(s.IsLegacy?"(попередня модель)":"")</option>}</select></label>
+    <a class="btn" asp-controller="Simulation" asp-action="Index">@(User.IsInRole(UserRoles.Operator)?"Керування симуляцією":"Стан симуляції")</a>
+    <a asp-controller="Incidents" asp-action="Index" asp-route-legacy="false" asp-route-resolved="false">Аварійні звіти</a>
+    <span id="status" class="muted" aria-live="polite"></span>
+</div>
+<div class="grid" style="margin-top:16px">
+    <div class="metric"><small>Світильники у списку</small><strong id="count">—</strong></div>
+    <div class="metric"><small>Відповіді в поточному сеансі</small><strong id="online">—</strong></div>
+    <div class="metric"><small>Активні аварії мережі</small><strong id="incidents">—</strong></div>
+    <div class="metric"><small>Відома поточна потужність, Вт</small><strong id="power">—</strong></div>
+</div>
+<div class="panel">
+    <div class="toolbar"><h2>Обладнання</h2><div role="group" aria-label="Відображення">
+        <button id="table-mode" type="button" aria-pressed="true">Таблиця</button>
+        <button id="diagram-mode" class="secondary" type="button" aria-pressed="false">Мнемосхема</button>
+    </div></div><div class="notice bad" id="error" hidden></div>
+    <div class="table-wrap" id="monitor-table"><table>
+        <thead><tr><th>Світильник / вулиця</th><th>Адміністративний стан</th><th>Поточні аварії</th><th>Час виміру / сеанс</th><th>Освітл., лк</th><th>Рух</th><th>Яскравість</th><th>Відгук / режим на кроці</th></tr></thead>
+        <tbody id="rows"></tbody>
+    </table></div>
+    <div id="monitor-diagram" hidden></div>
+</div>
+<dialog id="device-dialog"><div id="device-details"></div><form method="dialog"><button type="submit">Закрити</button></form></dialog>
+@section Scripts {
+<script src="~/js/monitor-diagram.js" asp-append-version="true"></script>
+<script>
+const $=id=>document.getElementById(id);
+const states={NO_DATA:'Немає даних',NO_FEEDBACK:'Не було відповіді',MISMATCH:'Невідповідність',OFF:'Вимкнено командою',ON:'Увімкнено'};
+const modes=['Штатний','Резерв освітленості','Резерв руху','Обидва резерви'];
+function cell(row,value){const col=row.insertCell();col.textContent=value??'—';return col;}
+function reading(value,motion){
+    if(!value)return '—';
+    if(!value.isValid)return 'Помилка ('+value.value+')';
+    return motion?(value.value===1?'Так':'Ні'):Number(value.value).toFixed(2);
+}
+function percent(v){return v==null?'—':v+'%';}
+let busy=false;
+async function refresh(){
+    if(busy)return;
+    busy=true;
+    try{
+        const selection=$('session').value;
+        const response=await fetch('/api/monitoring/dashboard'+(selection?'?sessionId='+encodeURIComponent(selection):''),{cache:'no-store'});
+        if(!response.ok)throw new Error('Помилка отримання даних ('+response.status+')');
+        const d=await response.json();
+        if(selection!==$('session').value)return;
+        const rows=d.rows;
+        updateMonitorDiagram(d);
+        $('status').textContent=d.live?'Симуляція активна · '+d.sessionName:
+            d.legacy?'Історичні виміри попередньої моделі':d.sessionName?'Історичні виміри · '+d.sessionName:'Поза симуляцією · останні історичні виміри';
+        $('count').textContent=rows.length;
+        $('incidents').textContent=d.activeIncidents;
+        const liveRows=d.live?rows.filter(x=>x.isParticipant && x.measurement?.actualBrightness!=null):[];
+        $('online').textContent=d.live?liveRows.length+' / '+rows.filter(x=>x.isParticipant).length:'—';
+        $('power').textContent=liveRows.length?liveRows.reduce((sum,x)=>sum+x.measurement.powerWatts,0).toFixed(1):'—';
+        $('rows').replaceChildren();
+        for(const x of rows){
+            const row=$('rows').insertRow();
+            const m=x.measurement;
+            cell(row,x.inventoryNumber+' · '+x.streetName);
+            cell(row,x.isEnabled?'Дозволено участь':'Вимкнено');
+            cell(row,x.lightIncidents||x.sensorIncidents?'Світильник: '+x.lightIncidents+' · датчики: '+x.sensorIncidents:'Не зареєстровано');
+            cell(row,m?.virtualTimestamp?m.virtualTimestamp.replace('T',' ')+' · #'+m.sessionId+(m.isLegacy?' (попередня модель)':''):'—');
+            cell(row,reading(x.lux,false));cell(row,reading(x.motion,true));
+            cell(row,m?.stepNumber!=null?percent(m.targetBrightness)+' → '+percent(m.actualBrightness):'—');
+            cell(row,m?.stepNumber!=null?(states[m.stateCode]??m.stateCode)+' · '+(modes[m.controlMode]??'Режим невідомий'):'—');
+        }
+        if(!rows.length){const col=cell($('rows').insertRow(),'Немає обладнання для відображення.');col.colSpan=8;}
+        $('error').hidden=!d.status.error;$('error').textContent=d.status.error??'';
+    }catch(e){$('error').hidden=false;$('error').textContent=e.message;}
+    finally{busy=false;}
+}
+$('session').addEventListener('change',refresh);refresh();setInterval(refresh,1200);
+</script>
+}

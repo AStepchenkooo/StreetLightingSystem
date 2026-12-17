@@ -1,0 +1,35 @@
+@model AnalyticsPage
+@{
+    ViewData["Title"]="Надійність обладнання";
+    string Sec(decimal? value)=>value.HasValue?value.Value.ToString("0.##"):"—";
+    string Device(string code)=>code switch {"LIGHT"=>"Світильник","LUX"=>"LUX","MOTION"=>"MOTION",_=>code};
+    string Pct(decimal? value)=>value.HasValue?value.Value.ToString("0.##")+"%":"—";
+}
+<h1>Надійність обладнання</h1>
+<partial name="_AnalyticsFilters" model="Model"/>
+<p class="muted">Усі тривалості в секундах віртуального часу. Спостереження охоплює записані кроки участі. Для світильників доступність означає отриманий відгук, для датчиків — валідний показник.</p>
+<div class="panel methodology">
+    <h2>Методика</h2>
+    <p>Час без зареєстрованих несправностей — спостережуваний час без активної аварії. Одночасна дія кількох аварій рахується один раз. На кінці періоду показано відкриті події до його виключної межі.</p>
+    <p>MTTR — середній віртуальний час від виявлення до усунення для всіх аварій, усунених у вибраному періоді. Для MTBF беремо середній спостережуваний час від завершення одного епізоду несправності до початку наступного. Потрібні щонайменше два початки епізодів у періоді і відомий час між ними. Перекривні попередні сеанси та пропуски участі виключено.</p>
+</div>
+
+
+@if(Model.Error is null)
+{
+    <div class="panel table-wrap"><table class="reliability-table">
+        <thead><tr><th>Пристрій</th><th>Спостереження</th><th>Без несправностей, с / %</th><th>Доступність, с / %</th>
+            <th>Нові / усунені / відкриті</th><th>MTTR, с</th><th>MTBF, с</th><th>Резерв, с</th></tr></thead>
+        <tbody>@foreach(var r in Model.Reliability)
+        {
+            <tr><td><strong>@r.Device</strong><br/>@Device(r.Kind) · @r.Street<br/><small>@r.Model</small></td>
+                <td>@r.Observed</td>
+                <td>@r.Healthy / @Pct(r.HealthyPercent)
+                    @if(r.HealthyPercent.HasValue){<div class="chart-track"><div class="chart-fill" style="width:@(r.HealthyPercent)%"></div></div>}</td>
+                <td>@r.Available / @Pct(r.Availability)
+                    @if(r.Availability.HasValue){<div class="chart-track"><div class="chart-fill baseline" style="width:@(r.Availability)%"></div></div>}</td>
+                <td>@r.New / @r.Resolved / @r.Open</td><td>@Sec(r.Mttr)</td><td>@Sec(r.Mtbf)</td><td>@Sec(r.Fallback)</td></tr>
+        }</tbody>
+    </table>
+    @if(Model.Reliability.Count==0){<p class="empty">Немає пристроїв за вибраними умовами.</p>}</div>
+}

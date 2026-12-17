@@ -1,0 +1,20 @@
+@{var signedIn=User.Identity?.IsAuthenticated==true;var isOperator=User.IsInRole(UserRoles.Operator);}
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>@ViewData["Title"] — StreetLighting</title><link rel="icon" href="~/favicon.ico" asp-append-version="true"/><link rel="stylesheet" href="~/css/site.css" asp-append-version="true"/></head>
+<body class="@(signedIn?null:"guest")">
+@if(signedIn){<aside><a class="brand" asp-controller="Home" asp-action="Index"><span class="brand-icon">☼</span><span>StreetLighting<small>ІС вуличного освітлення</small></span></a><nav>
+@{var controller=ViewContext.RouteData.Values["controller"]?.ToString();var action=ViewContext.RouteData.Values["action"]?.ToString();}
+<a class="@(controller=="Home"&&action=="Index"?"active":"")" asp-controller="Home" asp-action="Index">Моніторинг</a>
+<a class="@(controller=="Equipment"?"active":"")" asp-controller="Equipment" asp-action="Index">Обладнання</a>
+<a class="@(controller=="Profiles"?"active":"")" asp-controller="Profiles" asp-action="Index">Профілі освітлення</a>
+<a class="@(controller=="Simulation"?"active":"")" asp-controller="Simulation" asp-action="Index">Симуляція</a>
+<a class="@(controller=="Home"&&action=="History"?"active":"")" asp-controller="Home" asp-action="History">Історія даних</a>
+<a class="@(controller=="Incidents"?"active":"")" asp-controller="Incidents" asp-action="Index">Аварійні події</a>
+<a class="@(controller=="Reports"?"active":"")" asp-controller="Reports" asp-action="Index">Звіти</a>
+<a class="@(controller=="Analytics"&&action=="Heatmap"?"active":"")" asp-controller="Analytics" asp-action="Heatmap">Теплова карта</a>
+<a class="@(controller=="Analytics"&&action=="Reliability"?"active":"")" asp-controller="Analytics" asp-action="Reliability">Надійність</a>
+<a asp-controller="Home" asp-action="Help">Довідка</a><a href="/swagger">Swagger API ↗</a></nav><footer>Навчальна система · симуляція<br/>C# · MSSQL</footer></aside>}
+<main><header class="top"><span>ІС керування вуличним освітленням</span>@if(signedIn){<div class="account-strip"><span>@User.Identity?.Name</span><span class="tag">@UserRoles.Label(isOperator?UserRoles.Operator:UserRoles.Viewer)</span><form asp-controller="Account" asp-action="Logout" method="post"><button class="secondary">Вийти</button></form></div>}</header><div class="content">
+@if(TempData["Success"] is string success){<div class="notice good">@success</div>}
+@if(TempData["Error"] is string error){<div class="notice bad">@error</div>}
+@RenderBody()</div></main>@await RenderSectionAsync("Scripts",required:false)</body></html>

@@ -1,0 +1,30 @@
+@model IncidentPage
+@{ViewData["Title"]="Аварійні події";}
+<h1>Аварійні події</h1>
+<form method="get" class="panel fields">
+    <label>Сеанс виявлення<select name="sessionId"><option value="">Усі</option>@foreach(var s in Model.Sessions){<option value="@s.SessionId" selected="@(s.SessionId==Model.SessionId)">#@s.SessionId — @s.Name @(s.IsLegacy?"(попередня модель)":"")</option>}</select></label>
+    <label>Тип аварії<select name="code"><option value="">Усі</option>@foreach(var t in Model.Types){<option value="@t.Code" selected="@(t.Code==Model.Code)">@t.Name</option>}</select></label>
+    <label>Пристрій<select name="device"><option value="">Усі</option><option value="STREETLIGHT" selected="@(Model.Device=="STREETLIGHT")">Світильник</option><option value="SENSOR" selected="@(Model.Device=="SENSOR")">Датчик</option></select></label>
+    <label>Усунення<select name="resolved"><option value="">Усі</option><option value="false" selected="@(Model.Resolved==false)">Без запису про усунення</option><option value="true" selected="@(Model.Resolved==true)">Усунено</option></select></label>
+    <label>Історія<select name="legacy"><option value="">Уся</option><option value="false" selected="@(Model.Legacy==false)">Безперервна</option><option value="true" selected="@(Model.Legacy==true)">Попередня модель</option></select></label>
+    <button>Фільтрувати</button>
+</form>
+<div class="panel"><h2>Журнал</h2>
+    <div class="table-wrap"><table>
+        <thead><tr><th>Аварійний звіт</th><th>Пристрій</th><th>Тип</th><th>Виявлено</th><th>Усунено</th><th>Стан</th></tr></thead>
+        <tbody>
+        @foreach(var a in Model.Items)
+        {
+            <tr><td><a asp-action="Details" asp-route-id="@a.IncidentId">№@a.IncidentId</a><br/><small>Сеанс #@a.SessionId</small></td>
+                <td><strong>@a.InventoryNumber</strong><br/>@(a.SensorTypeName??"Світильник")<br/><small>@a.SerialNumber</small></td>
+                <td>@a.IncidentTypeName</td><td class="nowrap">@a.DetectedAt.ToString("dd.MM.yyyy HH:mm:ss")</td>
+                <td class="nowrap">@(a.ResolvedAt?.ToString("dd.MM.yyyy HH:mm:ss")??"—")</td>
+                <td>@if(a.IsLegacy){<span class="tag">Історична</span>}
+                    else if(a.IsResolved){<span class="tag good">Усунено</span>}
+                    else if(a.RepairRequestedAtUtc.HasValue){<span class="tag">Очікує підтвердження</span>}
+                    else{<span class="tag bad">Активна</span>}</td></tr>
+        }
+        </tbody>
+    </table></div>
+    @if(Model.Items.Count==0){<p class="empty">Немає подій за вибраними умовами.</p>}
+</div>
